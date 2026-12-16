@@ -13,4 +13,10 @@
         <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
         <!-- Customize your theme here. -->
     </style>
+
+    <style name="Theme.DeskFlow.Splash" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">#1454DF</item>
+        <item name="android:statusBarColor">#1454DF</item>
+        <item name="android:navigationBarColor">#0B44C8</item>
+    </style>
 </resources>

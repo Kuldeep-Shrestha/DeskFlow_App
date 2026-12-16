@@ -132,8 +132,7 @@ fun RegistrationBody(userViewModel: UserViewModel? = null) {
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { agreeToTerms = !agreeToTerms }
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
                 checked = agreeToTerms,
@@ -148,13 +147,19 @@ fun RegistrationBody(userViewModel: UserViewModel? = null) {
             Text(
                 text = "I agree to the ",
                 color = TextMuted,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                modifier = Modifier.clickable { agreeToTerms = !agreeToTerms }
             )
             Text(
                 text = "Terms of Service",
                 color = LinkBlue,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable {
+                    context.startActivity(
+                        Intent(context, TermsAndConditionsActivity::class.java)
+                    )
+                }
             )
         }
 

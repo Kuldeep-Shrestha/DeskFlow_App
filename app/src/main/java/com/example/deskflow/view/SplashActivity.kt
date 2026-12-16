@@ -1,5 +1,6 @@
 package com.example.deskflow.view
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -40,10 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.deskflow.R
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Entry splash screen that displays DeskFlow branding briefly before navigating to [LoginActivity].
  */
+@SuppressLint("CustomSplashScreen")
 class SplashActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +79,7 @@ private fun SplashScreen(onFinished: () -> Unit) {
             targetValue = 1f,
             animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
         )
-        delay(1200L)
+        delay(1200.milliseconds)
         onFinished()
     }
 

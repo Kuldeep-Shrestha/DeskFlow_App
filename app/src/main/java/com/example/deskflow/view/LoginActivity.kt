@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -59,6 +60,7 @@ class LoginActivity : ComponentActivity() {
 @Composable
 fun LoginBody(userViewModel: UserViewModel? = null) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordHidden by remember { mutableStateOf(true) }
@@ -169,7 +171,8 @@ fun LoginBody(userViewModel: UserViewModel? = null) {
                 userViewModel?.login(email.trim(), password) { success, message ->
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     if (success) {
-                        // TODO: Navigate to DashboardActivity once created
+                        context.startActivity(Intent(context, DashboardActivity::class.java))
+                        activity?.finish()
                     }
                 }
             },

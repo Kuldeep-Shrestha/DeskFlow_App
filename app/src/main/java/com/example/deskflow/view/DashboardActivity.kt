@@ -1,9 +1,11 @@
 package com.example.deskflow.view
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -79,7 +81,6 @@ import java.util.Locale
 private val navItems = listOf(
     "Dashboard" to DashboardIconType.Dashboard,
     "Tickets" to DashboardIconType.Ticket,
-    "New Ticket" to DashboardIconType.NewTicket,
     "Announcements" to DashboardIconType.Announcement,
     "Users" to DashboardIconType.Person,
     "Settings" to DashboardIconType.Settings
@@ -268,6 +269,7 @@ fun DashboardScreen() {
 @Composable
 private fun DashboardContent(state: DashboardUiState) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var selectedNav by remember { mutableStateOf("Dashboard") }
@@ -333,6 +335,13 @@ private fun DashboardContent(state: DashboardUiState) {
                     if (item != "Dashboard") {
                         Toast.makeText(context, "$item screen coming soon", Toast.LENGTH_SHORT).show()
                     }
+                },
+                onLogout = {
+                    scope.launch { drawerState.close() }
+                    FirebaseAuth.getInstance().signOut()
+                    Toast.makeText(context, "Logged out", Toast.LENGTH_SHORT).show()
+                    context.startActivity(Intent(context, LoginActivity::class.java))
+                    activity?.finish()
                 }
             )
         }
@@ -445,8 +454,8 @@ private fun DashboardContent(state: DashboardUiState) {
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        QuickActionRow("Create New Ticket", DashboardIconType.Ticket) {
-                            Toast.makeText(context, "Create New Ticket coming soon", Toast.LENGTH_SHORT).show()
+                        QuickActionRow("Manage Tickets", DashboardIconType.Ticket) {
+                            Toast.makeText(context, "Manage Tickets coming soon", Toast.LENGTH_SHORT).show()
                         }
                         QuickActionRow("Manage Users", DashboardIconType.Person) {
                             Toast.makeText(context, "Manage Users coming soon", Toast.LENGTH_SHORT).show()
@@ -608,7 +617,8 @@ private fun computeWeeklyCounts(tickets: List<LiveTicket>, daysWindow: Int): Lis
 @Composable
 private fun DashboardDrawerSheet(
     selectedItem: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onLogout: () -> Unit
 ) {
     ModalDrawerSheet(
         drawerContainerColor = Color.Transparent,
@@ -674,6 +684,38 @@ private fun DashboardDrawerSheet(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White.copy(alpha = 0.12f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onLogout)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DashboardGlyph(
+                        type = DashboardIconType.Logout,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Log Out",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -839,7 +881,7 @@ private fun DashboardBottomBar(
     val bottomItems = listOf(
         "Dashboard" to DashboardIconType.Dashboard,
         "Tickets" to DashboardIconType.Ticket,
-        "New Ticket" to DashboardIconType.NewTicket,
+        "Announcements" to DashboardIconType.Announcement,
         "Users" to DashboardIconType.Person,
         "Settings" to DashboardIconType.Settings
     )
@@ -870,7 +912,7 @@ private fun DashboardBottomBar(
                         DashboardGlyph(type = iconType, tint = tint, modifier = Modifier.size(19.dp))
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = if (label == "New Ticket") "New" else label,
+                            text = if (label == "Announcements") "Alerts" else label,
                             color = tint,
                             fontSize = 10.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal

@@ -64,6 +64,7 @@ internal enum class DashboardIconType {
     Person,
     Announcement,
     Settings,
+    Logout,
     Search,
     Bell,
     Menu
@@ -195,6 +196,18 @@ internal fun DashboardGlyph(
                     DashboardIconType.Settings -> {
                         drawCircle(tint, radius = w * 0.16f, center = Offset(w * 0.50f, h * 0.50f), style = stroke)
                         drawCircle(tint, radius = w * 0.34f, center = Offset(w * 0.50f, h * 0.50f), style = stroke)
+                    }
+                    DashboardIconType.Logout -> {
+                        val doorPath = Path().apply {
+                            moveTo(w * 0.52f, h * 0.18f)
+                            lineTo(w * 0.22f, h * 0.18f)
+                            lineTo(w * 0.22f, h * 0.82f)
+                            lineTo(w * 0.52f, h * 0.82f)
+                        }
+                        drawPath(doorPath, tint, style = stroke)
+                        drawLine(tint, Offset(w * 0.42f, h * 0.50f), Offset(w * 0.82f, h * 0.50f), stroke.width, StrokeCap.Round)
+                        drawLine(tint, Offset(w * 0.68f, h * 0.34f), Offset(w * 0.84f, h * 0.50f), stroke.width, StrokeCap.Round)
+                        drawLine(tint, Offset(w * 0.68f, h * 0.66f), Offset(w * 0.84f, h * 0.50f), stroke.width, StrokeCap.Round)
                     }
                 }
             }

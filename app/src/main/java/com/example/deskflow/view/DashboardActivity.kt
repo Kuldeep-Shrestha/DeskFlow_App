@@ -338,6 +338,7 @@ private fun DashboardContent(state: DashboardUiState) {
                 },
                 onLogout = {
                     scope.launch { drawerState.close() }
+                    setRememberMe(context, false)
                     FirebaseAuth.getInstance().signOut()
                     Toast.makeText(context, "Logged out", Toast.LENGTH_SHORT).show()
                     context.startActivity(Intent(context, LoginActivity::class.java))

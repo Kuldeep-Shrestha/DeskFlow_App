@@ -1,6 +1,8 @@
 package com.example.deskflow.view
 
+import android.content.Context
 import androidx.annotation.DrawableRes
+import androidx.core.content.edit
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +62,20 @@ internal val TextLabel = Color(0xFF1E293B)
 internal val TextMuted = Color(0xFF64748B)
 internal val TextPlaceholder = Color(0xFF94A3B8)
 internal val BorderLight = Color(0xFFE2E8F0)
+
+private const val PREFS_NAME = "deskflow_prefs"
+private const val KEY_REMEMBER_ME = "remember_me"
+
+internal fun setRememberMe(context: Context, remember: Boolean) {
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+        putBoolean(KEY_REMEMBER_ME, remember)
+    }
+}
+
+internal fun isRememberMeEnabled(context: Context): Boolean {
+    return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_REMEMBER_ME, false)
+}
 
 @Composable
 internal fun DeskFlowAuthScaffold(

@@ -40,11 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.deskflow.R
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Entry splash screen that displays DeskFlow branding briefly before navigating to [LoginActivity].
+ * Entry splash screen that displays DeskFlow branding briefly before routing to [DashboardActivity]
+ * for remembered admin sessions or [LoginActivity] otherwise.
  */
 @SuppressLint("CustomSplashScreen")
 class SplashActivity : ComponentActivity() {
@@ -53,11 +56,46 @@ class SplashActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SplashScreen(
-                onFinished = {
-                    startActivity(Intent(this, LoginActivity::class.java))
-                    finish()
-                }
+                onFinished = { resolveNextDestination() }
             )
+        }
+    }
+
+    private fun resolveNextDestination() {
+        val auth = FirebaseAuth.getInstance()
+        val currentUser = auth.currentUser
+        if (!isRememberMeEnabled(this) || currentUser == null) {
+            if (currentUser != null) {
+                auth.signOut()
+            }
+            openActivity(LoginActivity::class.java)
+            return
+        }
+
+        FirebaseDatabase.getInstance()
+            .getReference("users")
+            .child(currentUser.uid)
+            .child("role")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val role = snapshot.getValue(String::class.java)
+                if (role.equals("admin", ignoreCase = true)) {
+                    openActivity(DashboardActivity::class.java)
+                } else {
+                    auth.signOut()
+                    setRememberMe(this, false)
+                    openActivity(LoginActivity::class.java)
+                }
+            }
+            .addOnFailureListener {
+                openActivity(LoginActivity::class.java)
+            }
+    }
+
+    private fun openActivity(target: Class<out ComponentActivity>) {
+        if (!isFinishing && !isDestroyed) {
+            startActivity(Intent(this, target))
+            finish()
         }
     }
 }

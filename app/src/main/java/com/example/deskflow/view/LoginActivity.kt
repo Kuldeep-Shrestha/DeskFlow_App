@@ -166,6 +166,7 @@ fun LoginBody(userViewModel: UserViewModel? = null) {
                 userViewModel?.login(email.trim(), password) { success, message ->
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     if (success) {
+                        setRememberMe(context, rememberMe)
                         context.startActivity(Intent(context, DashboardActivity::class.java))
                         activity?.finish()
                     }

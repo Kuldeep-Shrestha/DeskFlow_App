@@ -7,8 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,8 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -190,63 +185,6 @@ fun LoginBody(userViewModel: UserViewModel? = null) {
                 text = "Sign In",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = BorderLight
-            )
-            Text(
-                text = "or",
-                color = TextPlaceholder,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = BorderLight
-            )
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        OutlinedButton(
-            onClick = {
-                Toast.makeText(
-                    context,
-                    "Google Sign-In coming soon",
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, BorderLight),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.White,
-                contentColor = TextLabel
-            ),
-            contentPadding = PaddingValues(vertical = 12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_google_g),
-                contentDescription = "Google",
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Continue with Google",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextLabel
             )
         }
 

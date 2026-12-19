@@ -6,7 +6,8 @@ data class UserModel(
     val password: String = "",
     val fName: String = "",
     val lName: String = "",
-    val contact: String = ""
+    val contact: String = "",
+    val role: String = "user"
 ) {
     fun toMap(): Map<String, Any?> {
         return mapOf(

@@ -20,12 +20,31 @@ class UserRepoImpl : UserRepo {
         callback: (Boolean, String) -> Unit
     ) {
         auth.signInWithEmailAndPassword(email, password)
-            .addOnCompleteListener {
-                if (it.isSuccessful) {
-                    callback(true, "Login successfully")
-                } else {
-                    callback(false, "${it.exception?.message ?: it.exception}")
+            .addOnCompleteListener { authTask ->
+                if (!authTask.isSuccessful) {
+                    callback(false, "${authTask.exception?.message ?: authTask.exception}")
+                    return@addOnCompleteListener
                 }
+                val uid = auth.currentUser?.uid
+                if (uid.isNullOrEmpty()) {
+                    auth.signOut()
+                    callback(false, "Unable to verify user account")
+                    return@addOnCompleteListener
+                }
+                ref.child(uid).child("role").get()
+                    .addOnSuccessListener { snapshot ->
+                        val role = snapshot.getValue(String::class.java)
+                        if (role.equals("admin", ignoreCase = true)) {
+                            callback(true, "Login successfully")
+                        } else {
+                            auth.signOut()
+                            callback(false, "Access denied: Admin account required")
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        auth.signOut()
+                        callback(false, e.message ?: "Failed to verify admin role")
+                    }
             }
     }
 

@@ -72,7 +72,6 @@ internal enum class DashboardIconType {
 internal data class StatCardData(
     val title: String,
     val value: String,
-    val trend: String,
     val iconType: DashboardIconType,
     val iconBg: Color,
     val iconTint: Color
@@ -245,31 +244,6 @@ internal fun StatCardItem(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = SoftGreenBg
-                ) {
-                    Text(
-                        text = data.trend,
-                        color = GreenAccent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "vs. last 7 days",
-                    color = TextMuted,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
     }
 }
@@ -279,8 +253,19 @@ internal fun TicketsOverviewCard(
     rangeLabel: String,
     values: List<Float>,
     labels: List<String>,
+    hasTickets: Boolean,
     onToggleRange: () -> Unit
 ) {
+    val peak = (values.maxOrNull() ?: 0f).toInt()
+    val axisMax = maxOf(4, ((peak + 3) / 4) * 4)
+    val yTicks = listOf(
+        axisMax.toString(),
+        (axisMax * 3 / 4).toString(),
+        (axisMax / 2).toString(),
+        (axisMax / 4).toString(),
+        "0"
+    )
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.White,
@@ -325,75 +310,90 @@ internal fun TicketsOverviewCard(
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.End
                 ) {
-                    listOf("20", "15", "10", "5", "0").forEach { tick ->
+                    yTicks.forEach { tick ->
                         Text(text = tick, color = TextPlaceholder, fontSize = 10.sp)
                     }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Canvas(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(150.dp)
+                            .height(150.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val w = size.width
-                        val h = size.height
-                        val maxVal = 20f
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val maxVal = axisMax.toFloat()
 
-                        for (i in 0..4) {
-                            val y = h * (i / 4f)
-                            drawLine(
-                                color = Color(0xFFF1F5F9),
-                                start = Offset(0f, y),
-                                end = Offset(w, y),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                        }
-
-                        if (values.size >= 2) {
-                            val stepX = w / (values.size - 1)
-                            val pts = values.mapIndexed { index, v ->
-                                Offset(
-                                    x = index * stepX,
-                                    y = h - (v.coerceIn(0f, maxVal) / maxVal) * h
+                            for (i in 0..4) {
+                                val y = h * (i / 4f)
+                                drawLine(
+                                    color = Color(0xFFF1F5F9),
+                                    start = Offset(0f, y),
+                                    end = Offset(w, y),
+                                    strokeWidth = 1.dp.toPx()
                                 )
                             }
 
-                            val linePath = Path().apply {
-                                moveTo(pts.first().x, pts.first().y)
-                                for (i in 0 until pts.lastIndex) {
-                                    val p0 = pts[i]
-                                    val p1 = pts[i + 1]
-                                    val cx = (p0.x + p1.x) / 2f
-                                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                            if (values.size >= 2) {
+                                val stepX = w / (values.size - 1)
+                                val pts = values.mapIndexed { index, v ->
+                                    val clamped = if (hasTickets) v.coerceIn(0f, maxVal) else 0f
+                                    Offset(
+                                        x = index * stepX,
+                                        y = h - (clamped / maxVal) * h
+                                    )
+                                }
+
+                                val linePath = Path().apply {
+                                    moveTo(pts.first().x, pts.first().y)
+                                    for (i in 0 until pts.lastIndex) {
+                                        val p0 = pts[i]
+                                        val p1 = pts[i + 1]
+                                        val cx = (p0.x + p1.x) / 2f
+                                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                                    }
+                                }
+
+                                val lineColor = if (hasTickets) ChartBlue else Color(0xFFCBD5E1)
+                                if (hasTickets) {
+                                    val fillPath = Path().apply {
+                                        addPath(linePath)
+                                        lineTo(pts.last().x, h)
+                                        lineTo(pts.first().x, h)
+                                        close()
+                                    }
+
+                                    drawPath(
+                                        path = fillPath,
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                ChartBlue.copy(alpha = 0.22f),
+                                                ChartBlue.copy(alpha = 0.0f)
+                                            )
+                                        )
+                                    )
+                                }
+                                drawPath(
+                                    path = linePath,
+                                    color = lineColor,
+                                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                                pts.forEach { pt ->
+                                    drawCircle(color = Color.White, radius = 3.dp.toPx(), center = pt)
+                                    drawCircle(color = lineColor, radius = 2.2.dp.toPx(), center = pt)
                                 }
                             }
+                        }
 
-                            val fillPath = Path().apply {
-                                addPath(linePath)
-                                lineTo(pts.last().x, h)
-                                lineTo(pts.first().x, h)
-                                close()
-                            }
-
-                            drawPath(
-                                path = fillPath,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        ChartBlue.copy(alpha = 0.22f),
-                                        ChartBlue.copy(alpha = 0.0f)
-                                    )
-                                )
+                        if (!hasTickets) {
+                            Text(
+                                text = "No ticket activity yet",
+                                color = TextPlaceholder,
+                                fontSize = 12.sp
                             )
-                            drawPath(
-                                path = linePath,
-                                color = ChartBlue,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                            pts.forEach { pt ->
-                                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = pt)
-                                drawCircle(color = ChartBlue, radius = 2.5.dp.toPx(), center = pt)
-                            }
                         }
                     }
 
@@ -414,7 +414,17 @@ internal fun TicketsOverviewCard(
 }
 
 @Composable
-internal fun TicketsByPriorityCard() {
+internal fun TicketsByPriorityCard(
+    total: Int,
+    high: Int,
+    medium: Int,
+    low: Int
+) {
+    fun formatSlice(count: Int): String {
+        val pct = if (total > 0) (count * 100f / total).let { kotlin.math.round(it).toInt() } else 0
+        return "$count ($pct%)"
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.White,
@@ -444,29 +454,42 @@ internal fun TicketsByPriorityCard() {
                         val strokeWidth = 22.dp.toPx()
                         val inset = strokeWidth / 2f
                         val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-                        val slices = listOf(
-                            ChartRed to (5f / 24f) * 360f,
-                            ChartAmber to (11f / 24f) * 360f,
-                            ChartBlue to (8f / 24f) * 360f
-                        )
-                        var startAngle = -90f
-                        val gap = 3f
-                        slices.forEach { (color, sweep) ->
+                        if (total <= 0) {
                             drawArc(
-                                color = color,
-                                startAngle = startAngle,
-                                sweepAngle = (sweep - gap).coerceAtLeast(1f),
+                                color = Color(0xFFE2E8F0),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
                                 useCenter = false,
                                 topLeft = Offset(inset, inset),
                                 size = arcSize,
                                 style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
                             )
-                            startAngle += sweep
+                        } else {
+                            val slices = listOf(
+                                ChartRed to high,
+                                ChartAmber to medium,
+                                ChartBlue to low
+                            ).filter { it.second > 0 }
+                            val gap = if (slices.size > 1) 3f else 0f
+                            var startAngle = -90f
+                            slices.forEach { (color, count) ->
+                                val sweep = (count.toFloat() / total.toFloat()) * 360f
+                                drawArc(
+                                    color = color,
+                                    startAngle = startAngle,
+                                    sweepAngle = (sweep - gap).coerceAtLeast(1f),
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                )
+                                startAngle += sweep
+                            }
                         }
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "24",
+                            text = total.toString(),
                             color = TextDark,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
@@ -480,9 +503,9 @@ internal fun TicketsByPriorityCard() {
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PriorityLegendRow(color = ChartRed, label = "High", value = "5 (21%)")
-                    PriorityLegendRow(color = ChartAmber, label = "Medium", value = "11 (46%)")
-                    PriorityLegendRow(color = ChartBlue, label = "Low", value = "8 (33%)")
+                    PriorityLegendRow(color = ChartRed, label = "High", value = formatSlice(high))
+                    PriorityLegendRow(color = ChartAmber, label = "Medium", value = formatSlice(medium))
+                    PriorityLegendRow(color = ChartBlue, label = "Low", value = formatSlice(low))
                 }
             }
         }

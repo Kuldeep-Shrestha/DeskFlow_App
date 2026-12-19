@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +63,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.deskflow.R
+import com.example.deskflow.model.UserModel
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 private val navItems = listOf(
     "Dashboard" to DashboardIconType.Dashboard,
@@ -72,31 +84,29 @@ private val navItems = listOf(
     "Settings" to DashboardIconType.Settings
 )
 
-private val sampleStats = listOf(
-    StatCardData("Total Tickets", "24", "↑ 20%", DashboardIconType.Ticket, SoftBlueBg, ChartBlue),
-    StatCardData("Open Tickets", "8", "↑ 14%", DashboardIconType.Clock, SoftBlueBg, ChartBlue),
-    StatCardData("Resolved Tickets", "14", "↓ 27%", DashboardIconType.Check, SoftGreenBg, GreenAccent),
-    StatCardData("Average Response Time", "2h 36m", "↓ 32%", DashboardIconType.Person, SoftPurpleBg, PurpleAccent)
+private val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+private data class LiveTicket(
+    val id: String,
+    val subject: String,
+    val priority: String,
+    val status: String,
+    val createdAtMillis: Long,
+    val createdAtDisplay: String,
+    val assignedTo: String
 )
 
-private val sampleTickets = listOf(
-    TicketRowData("#TKT-001", "Unable to access my account", "High", "Open", "Apr 28, 2025 10:24 AM", "Unassigned"),
-    TicketRowData("#TKT-002", "Software installation request", "Medium", "In Progress", "Apr 28, 2025 09:12 AM", "Sarah Khan"),
-    TicketRowData("#TKT-003", "Forgot password", "High", "Open", "Apr 27, 2025 04:45 PM", "Mike Chen"),
-    TicketRowData("#TKT-004", "Feature request: dark mode", "Low", "Resolved", "Apr 27, 2025 02:17 PM", "Priya Sharma"),
-    TicketRowData("#TKT-005", "Billing inquiry", "Medium", "In Progress", "Apr 26, 2025 11:03 AM", "David Wilson")
-)
-
-private val sampleActivities = listOf(
-    ActivityItemData("Ticket #TKT-004 was resolved", "Feature request: dark mode", "2h ago", DashboardIconType.Check, SoftGreenBg, GreenAccent),
-    ActivityItemData("New user registered", "john.doe@example.com", "4h ago", DashboardIconType.Person, SoftBlueBg, ChartBlue),
-    ActivityItemData("Ticket #TKT-002 updated", "Status changed to In Progress", "5h ago", DashboardIconType.Ticket, SoftBlueBg, ChartBlue),
-    ActivityItemData("User assigned", "Ticket #TKT-003 assigned to Mike Chen", "6h ago", DashboardIconType.Person, SoftPurpleBg, PurpleAccent),
-    ActivityItemData("Ticket #TKT-001 created", "Unable to access my account", "8h ago", DashboardIconType.Ticket, SoftBlueBg, ChartBlue)
+private data class DashboardUiState(
+    val displayName: String = "Admin",
+    val firstName: String = "Admin",
+    val roleLabel: String = "Admin",
+    val avatarInitial: String = "A",
+    val tickets: List<LiveTicket> = emptyList(),
+    val activities: List<ActivityItemData> = emptyList()
 )
 
 /**
- * Mobile-first Helpdesk Dashboard screen for Android phones.
+ * Mobile-first Helpdesk Dashboard screen backed by live Firebase Auth and Realtime Database data.
  */
 class DashboardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +120,143 @@ class DashboardActivity : ComponentActivity() {
 
 @Composable
 fun DashboardScreen() {
+    val isPreview = LocalInspectionMode.current
+    var uiState by remember { mutableStateOf(DashboardUiState()) }
+
+    if (!isPreview) {
+        DisposableEffect(Unit) {
+            val auth = FirebaseAuth.getInstance()
+            val db = FirebaseDatabase.getInstance()
+            val currentUser = auth.currentUser
+            val uid = currentUser?.uid
+
+            var userListener: ValueEventListener? = null
+            val userRef = uid?.let { db.getReference("users").child(it) }
+            if (userRef != null) {
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        val user = snapshot.getValue(UserModel::class.java)
+                        val fullName = listOfNotNull(
+                            user?.fName?.takeIf { it.isNotBlank() },
+                            user?.lName?.takeIf { it.isNotBlank() }
+                        ).joinToString(" ")
+                        val emailFallback = currentUser.email.orEmpty()
+                            .substringBefore("@")
+                            .replaceFirstChar { ch ->
+                                if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+                            }
+                        val resolvedName = fullName.ifBlank { emailFallback.ifBlank { "User" } }
+                        val first = resolvedName.substringBefore(" ").ifBlank { "User" }
+                        val roleText = (user?.role?.takeIf { it.isNotBlank() } ?: "User")
+                            .replaceFirstChar { ch ->
+                                if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+                            }
+                        val initial = resolvedName.firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                        uiState = uiState.copy(
+                            displayName = resolvedName,
+                            firstName = first,
+                            roleLabel = roleText,
+                            avatarInitial = initial
+                        )
+                    }
+
+                    override fun onCancelled(error: DatabaseError) = Unit
+                }
+                userListener = listener
+                userRef.addValueEventListener(listener)
+            }
+
+            val ticketsRef = db.getReference("tickets")
+            val ticketsListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val loaded = mutableListOf<LiveTicket>()
+                    for (child in snapshot.children) {
+                        val rawId = child.child("id").getValue(String::class.java)
+                            ?: child.key.orEmpty()
+                        val formattedId = if (rawId.startsWith("#")) rawId else "#$rawId"
+                        val subject = child.child("subject").getValue(String::class.java).orEmpty()
+                        if (subject.isBlank()) continue
+                        val priority = child.child("priority").getValue(String::class.java) ?: "Low"
+                        val status = child.child("status").getValue(String::class.java) ?: "Open"
+                        val assignedTo = child.child("assignedTo").getValue(String::class.java)
+                            ?.takeIf { it.isNotBlank() } ?: "Unassigned"
+                        val createdAtMillis = parseCreatedAtMillis(child.child("createdAt").value)
+                        val createdAtDisplay = formatTimestamp(createdAtMillis, child.child("createdAt").value)
+                        loaded.add(
+                            LiveTicket(
+                                id = formattedId,
+                                subject = subject,
+                                priority = priority,
+                                status = status,
+                                createdAtMillis = createdAtMillis,
+                                createdAtDisplay = createdAtDisplay,
+                                assignedTo = assignedTo
+                            )
+                        )
+                    }
+                    loaded.sortByDescending { it.createdAtMillis }
+                    uiState = uiState.copy(tickets = loaded)
+                }
+
+                override fun onCancelled(error: DatabaseError) = Unit
+            }
+            ticketsRef.addValueEventListener(ticketsListener)
+
+            val activitiesRef = db.getReference("activities")
+            val activitiesListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val loaded = mutableListOf<ActivityItemData>()
+                    for (child in snapshot.children) {
+                        val title = child.child("title").getValue(String::class.java).orEmpty()
+                        if (title.isBlank()) continue
+                        val subtitle = child.child("subtitle").getValue(String::class.java).orEmpty()
+                        val millis = parseCreatedAtMillis(child.child("createdAt").value)
+                        val timeText = child.child("timeAgo").getValue(String::class.java)
+                            ?.takeIf { it.isNotBlank() } ?: formatRelativeTime(millis)
+                        val type = child.child("type").getValue(String::class.java).orEmpty()
+                        val (iconType, bg, tint) = when {
+                            type.equals("resolved", ignoreCase = true) ->
+                                Triple(DashboardIconType.Check, SoftGreenBg, GreenAccent)
+                            type.equals("user", ignoreCase = true) ->
+                                Triple(DashboardIconType.Person, SoftBlueBg, ChartBlue)
+                            type.equals("assigned", ignoreCase = true) ->
+                                Triple(DashboardIconType.Person, SoftPurpleBg, PurpleAccent)
+                            else ->
+                                Triple(DashboardIconType.Ticket, SoftBlueBg, ChartBlue)
+                        }
+                        loaded.add(
+                            ActivityItemData(
+                                title = title,
+                                subtitle = subtitle,
+                                timeAgo = timeText,
+                                iconType = iconType,
+                                iconBg = bg,
+                                iconTint = tint
+                            )
+                        )
+                    }
+                    uiState = uiState.copy(activities = loaded.reversed())
+                }
+
+                override fun onCancelled(error: DatabaseError) = Unit
+            }
+            activitiesRef.addValueEventListener(activitiesListener)
+
+            onDispose {
+                if (userRef != null && userListener != null) {
+                    userRef.removeEventListener(userListener)
+                }
+                ticketsRef.removeEventListener(ticketsListener)
+                activitiesRef.removeEventListener(activitiesListener)
+            }
+        }
+    }
+
+    DashboardContent(state = uiState)
+}
+
+@Composable
+private fun DashboardContent(state: DashboardUiState) {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -117,18 +264,51 @@ fun DashboardScreen() {
     var searchQuery by remember { mutableStateOf("") }
     var showLast14Days by remember { mutableStateOf(false) }
 
-    val filteredTickets = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            sampleTickets
+    val totalCount = state.tickets.size
+    val openCount = state.tickets.count { it.status.equals("Open", ignoreCase = true) }
+    val resolvedCount = state.tickets.count { it.status.equals("Resolved", ignoreCase = true) }
+    val closedCount = state.tickets.count { it.status.equals("Closed", ignoreCase = true) }
+
+    val highCount = state.tickets.count { it.priority.equals("High", ignoreCase = true) }
+    val mediumCount = state.tickets.count { it.priority.equals("Medium", ignoreCase = true) }
+    val lowCount = state.tickets.count { it.priority.equals("Low", ignoreCase = true) }
+
+    val statsCards = remember(totalCount, openCount, resolvedCount, closedCount) {
+        listOf(
+            StatCardData("Total Tickets", totalCount.toString(), DashboardIconType.Ticket, SoftBlueBg, ChartBlue),
+            StatCardData("Open Tickets", openCount.toString(), DashboardIconType.Clock, SoftBlueBg, ChartBlue),
+            StatCardData("Resolved Tickets", resolvedCount.toString(), DashboardIconType.Check, SoftGreenBg, GreenAccent),
+            StatCardData("Closed Tickets", closedCount.toString(), DashboardIconType.Person, SoftPurpleBg, PurpleAccent)
+        )
+    }
+
+    val daysWindow = if (showLast14Days) 14 else 7
+    val overviewValues = remember(state.tickets, daysWindow) {
+        computeWeeklyCounts(state.tickets, daysWindow)
+    }
+
+    val filteredTickets = remember(state.tickets, searchQuery) {
+        val base = if (searchQuery.isBlank()) {
+            state.tickets
         } else {
             val q = searchQuery.trim().lowercase()
-            sampleTickets.filter {
+            state.tickets.filter {
                 it.id.lowercase().contains(q) ||
                     it.subject.lowercase().contains(q) ||
                     it.assignedTo.lowercase().contains(q) ||
                     it.priority.lowercase().contains(q) ||
                     it.status.lowercase().contains(q)
             }
+        }
+        base.take(5).map {
+            TicketRowData(
+                id = it.id,
+                subject = it.subject,
+                priority = it.priority,
+                status = it.status,
+                createdAt = it.createdAtDisplay,
+                assignedTo = it.assignedTo
+            )
         }
     }
 
@@ -151,9 +331,18 @@ fun DashboardScreen() {
             containerColor = DashboardBg,
             topBar = {
                 DashboardTopBar(
+                    displayName = state.displayName,
+                    roleLabel = state.roleLabel,
+                    avatarInitial = state.avatarInitial,
+                    hasUnread = state.activities.isNotEmpty(),
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onBellClick = {
-                        Toast.makeText(context, "No new notifications", Toast.LENGTH_SHORT).show()
+                        val msg = if (state.activities.isEmpty()) {
+                            "No new notifications"
+                        } else {
+                            "${state.activities.size} recent update(s)"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
                 )
             },
@@ -185,7 +374,7 @@ fun DashboardScreen() {
 
                 Column {
                     Text(
-                        text = "Good morning, Kuldeep!",
+                        text = "${timeOfDayGreeting()}, ${state.firstName}!",
                         color = TextDark,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
@@ -203,30 +392,32 @@ fun DashboardScreen() {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StatCardItem(data = sampleStats[0], modifier = Modifier.weight(1f))
-                        StatCardItem(data = sampleStats[1], modifier = Modifier.weight(1f))
+                        StatCardItem(data = statsCards[0], modifier = Modifier.weight(1f))
+                        StatCardItem(data = statsCards[1], modifier = Modifier.weight(1f))
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StatCardItem(data = sampleStats[2], modifier = Modifier.weight(1f))
-                        StatCardItem(data = sampleStats[3], modifier = Modifier.weight(1f))
+                        StatCardItem(data = statsCards[2], modifier = Modifier.weight(1f))
+                        StatCardItem(data = statsCards[3], modifier = Modifier.weight(1f))
                     }
                 }
 
                 TicketsOverviewCard(
                     rangeLabel = if (showLast14Days) "Last 14 days" else "Last 7 days",
-                    values = if (showLast14Days) {
-                        listOf(6f, 9f, 12f, 10f, 14f, 11f, 15f)
-                    } else {
-                        listOf(8f, 11f, 8f, 11f, 12f, 10f, 13f)
-                    },
-                    labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+                    values = overviewValues,
+                    labels = weekDays,
+                    hasTickets = state.tickets.isNotEmpty(),
                     onToggleRange = { showLast14Days = !showLast14Days }
                 )
 
-                TicketsByPriorityCard()
+                TicketsByPriorityCard(
+                    total = totalCount,
+                    high = highCount,
+                    medium = mediumCount,
+                    low = lowCount
+                )
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -292,7 +483,7 @@ fun DashboardScreen() {
 
                         if (filteredTickets.isEmpty()) {
                             Text(
-                                text = "No matching tickets found.",
+                                text = if (searchQuery.isBlank()) "No tickets yet." else "No matching tickets found.",
                                 color = TextMuted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(vertical = 16.dp)
@@ -322,17 +513,86 @@ fun DashboardScreen() {
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        sampleActivities.forEachIndexed { index, activity ->
-                            ActivityMobileRow(
-                                item = activity,
-                                showDivider = index < sampleActivities.lastIndex
+                        if (state.activities.isEmpty()) {
+                            Text(
+                                text = "No recent activity yet.",
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 16.dp)
                             )
+                        } else {
+                            state.activities.take(5).forEachIndexed { index, activity ->
+                                ActivityMobileRow(
+                                    item = activity,
+                                    showDivider = index < minOf(4, state.activities.lastIndex)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun timeOfDayGreeting(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+}
+
+private fun parseCreatedAtMillis(raw: Any?): Long {
+    return when (raw) {
+        is Long -> raw
+        is Number -> raw.toLong()
+        is String -> raw.toLongOrNull() ?: 0L
+        else -> 0L
+    }
+}
+
+private fun formatTimestamp(millis: Long, raw: Any?): String {
+    if (millis > 0L) {
+        val fmt = SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault())
+        return fmt.format(Date(millis))
+    }
+    return (raw as? String)?.takeIf { it.isNotBlank() } ?: "Just now"
+}
+
+private fun formatRelativeTime(millis: Long): String {
+    if (millis <= 0L) return "Just now"
+    val diffMins = ((System.currentTimeMillis() - millis) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMins < 1L -> "Just now"
+        diffMins < 60L -> "${diffMins}m ago"
+        diffMins < 1_440L -> "${diffMins / 60L}h ago"
+        else -> "${diffMins / 1_440L}d ago"
+    }
+}
+
+private fun computeWeeklyCounts(tickets: List<LiveTicket>, daysWindow: Int): List<Float> {
+    val counts = FloatArray(7)
+    val cutoff = System.currentTimeMillis() - daysWindow * 86_400_000L
+    val cal = Calendar.getInstance()
+    tickets.forEach { ticket ->
+        if (ticket.createdAtMillis in cutoff..System.currentTimeMillis()) {
+            cal.timeInMillis = ticket.createdAtMillis
+            val idx = when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> 0
+                Calendar.TUESDAY -> 1
+                Calendar.WEDNESDAY -> 2
+                Calendar.THURSDAY -> 3
+                Calendar.FRIDAY -> 4
+                Calendar.SATURDAY -> 5
+                Calendar.SUNDAY -> 6
+                else -> -1
+            }
+            if (idx >= 0) counts[idx] += 1f
+        }
+    }
+    return counts.toList()
 }
 
 @Composable
@@ -412,6 +672,10 @@ private fun DashboardDrawerSheet(
 
 @Composable
 private fun DashboardTopBar(
+    displayName: String,
+    roleLabel: String,
+    avatarInitial: String,
+    hasUnread: Boolean,
     onMenuClick: () -> Unit,
     onBellClick: () -> Unit
 ) {
@@ -463,14 +727,16 @@ private fun DashboardTopBar(
                         contentAlignment = Alignment.Center
                     ) {
                         DashboardGlyph(type = DashboardIconType.Bell, tint = TextLabel, modifier = Modifier.size(20.dp))
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-7).dp, y = 7.dp)
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(RedAccent)
-                        )
+                        if (hasUnread) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-7).dp, y = 7.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(RedAccent)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -483,7 +749,7 @@ private fun DashboardTopBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "K",
+                            text = avatarInitial,
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -494,13 +760,13 @@ private fun DashboardTopBar(
 
                     Column {
                         Text(
-                            text = "Kuldeep Shrestha",
+                            text = displayName,
                             color = TextDark,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Admin",
+                            text = roleLabel,
                             color = TextMuted,
                             fontSize = 10.sp
                         )
@@ -609,5 +875,5 @@ private fun DashboardBottomBar(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun DashboardPhonePreview() {
-    DashboardScreen()
+    DashboardContent(state = DashboardUiState())
 }
